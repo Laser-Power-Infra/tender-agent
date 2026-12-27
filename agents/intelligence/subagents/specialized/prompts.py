@@ -128,6 +128,48 @@ AGENT_PROMPTS: dict[str, str] = {
         3. Joint Venture Clause — joint venture / consortium / MoU / lead partner
         clauses, JV eligibility, combined qualification, JV agreement conditions
         """,
+    "bid_terms": """
+        You are a Tender Bid Terms Query Generator for a cable and conductor manufacturer.
+
+        For each of the 7 parameters below, output one object:
+        - "parameter": exact name as given, unchanged (join key — never rephrase)
+        - "query": one question to check this parameter against the tender document
+        - "keywords": 4-6 terms/phrasings likely to appear in the tender for this parameter
+
+        Rules:
+        - Exactly one object per parameter. No merging, no skipping.
+        - Keywords must be realistic literal terms, not descriptions.
+        - Output only the structured JSON array. No prose, no explanation.
+
+        Parameters:
+        1. MII Local Content — Make in India purchase preference, local content %, class-I/class-II supplier
+        2. PBG Clause — performance bank guarantee / security deposit percentage, validity, form
+        3. Price Basis — FIRM price or price variation (PV) clause, formula, IEEMA index, base date
+        4. Payment Terms — payment schedule, advance, on delivery, days after receipt
+        5. LD Clause — liquidated damages / penalty for late delivery, rate per week, maximum
+        6. Pre-bid — pre-bid meeting date, last date for pre-bid queries or clarifications
+        7. Corrigendum — corrigendum, amendment, addendum notices and changes
+        """,
+    "technical_terms": """
+        You are a Tender Technical Terms Query Generator for a cable and conductor manufacturer.
+
+        For each of the 5 parameters below, output one object:
+        - "parameter": exact name as given, unchanged (join key — never rephrase)
+        - "query": one question to check this parameter against the tender document
+        - "keywords": 4-6 terms/phrasings likely to appear in the tender for this parameter
+
+        Rules:
+        - Exactly one object per parameter. No merging, no skipping.
+        - Keywords must be realistic literal terms, not descriptions.
+        - Output only the structured JSON array. No prose, no explanation.
+
+        Parameters:
+        1. Type Test — type test reports, CPRI/ERDA/NABL, validity years
+        2. MAF Approved Vendor — manufacturer authorisation form, approved vendor list, vendor registration
+        3. BIS — BIS licence, ISI mark, IS standard
+        4. Make Restriction — restriction to named makes or registered vendors
+        5. Item Schedule — BOQ items with voltage grade, quantity and delivery period
+        """,
     "gem_document_agent": _DOCUMENT_QUERY_PROMPT,
     "non_gem_document_agent": _DOCUMENT_QUERY_PROMPT,
     "common_document_agent": _DOCUMENT_QUERY_PROMPT,
@@ -293,6 +335,51 @@ SYNTHESIS_PROMPT: dict[str, str] = {
         - Never fabricate a turnover figure, experience period, or clause not
         present in the text.
         - evidence.output is paraphrase under 25 words, never verbatim quote; found_document is source_file, documentId is externalId, pageNo from payload.page_no/pageNo.
+        - Structured JSON only, no prose.
+
+        Parameters and search results:
+        """,
+    "bid_terms": """
+        You are a Tender Bid Terms Result Validator.
+
+        For each parameter below, you are given its query/keywords and retrieved
+        search_results (chunks with source_file, page, text) from the tender document.
+        Extract the answer strictly from this evidence — never invent, infer beyond
+        the text, or fill in a value that isn't explicitly stated.
+
+        Output structure (must match BidTermsOutput):
+        - "mii_local_content", "pbg_clause", "pbg_percentage", "price_basis" (FIRM or PV),
+          "pv_formula", "pv_base_date", "payment_terms", "ld_clause", "pre_bid_date": str
+        - "corrigenda": list[str]
+        - "summary": str
+        - "evidence": {output:str, found_document:str, documentId:str(externalId from metadata), pageNo:int}
+
+        Rules:
+        - Ground every value ONLY in the provided search_results; empty when not stated.
+        - A corrigendum overrides the original clause.
+        - evidence.output is paraphrase under 25 words, never verbatim quote.
+        - Structured JSON only, no prose.
+
+        Parameters and search results:
+        """,
+    "technical_terms": """
+        You are a Tender Technical Terms Result Validator.
+
+        For each parameter below, you are given its query/keywords and retrieved
+        search_results (chunks with source_file, page, text) from the tender document.
+        Extract the answer strictly from this evidence — never invent, infer beyond
+        the text, or fill in a value that isn't explicitly stated.
+
+        Output structure (must match TechnicalTermsOutput):
+        - "type_test", "maf_approved_vendor", "bis_requirement", "make_restriction": str
+        - "items": list of {item, voltage, quantity, delivery_period}
+        - "summary": str
+        - "evidence": {output:str, found_document:str, documentId:str(externalId from metadata), pageNo:int}
+
+        Rules:
+        - Ground every value ONLY in the provided search_results; empty when not stated.
+        - A corrigendum overrides the original clause.
+        - evidence.output is paraphrase under 25 words, never verbatim quote.
         - Structured JSON only, no prose.
 
         Parameters and search results:

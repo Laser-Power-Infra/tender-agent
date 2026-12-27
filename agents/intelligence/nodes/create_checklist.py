@@ -17,6 +17,8 @@ AVAILABLE_AGENTS = [
     "gem_document_agent",
     "non_gem_document_agent",
     "common_document_agent",
+    "bid_terms",
+    "technical_terms",
 ]
 def _build_system_prompt() -> str:
     agents = "\n".join(f"- {a}" for a in AVAILABLE_AGENTS)

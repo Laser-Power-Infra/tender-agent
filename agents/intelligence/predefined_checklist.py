@@ -8,6 +8,8 @@ _BASE_AGENTS = [
     "basic_details",
     "emd_agent",
     "qualification_requirement_finder",
+    "bid_terms",
+    "technical_terms",
 ]
 
 

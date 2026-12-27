@@ -95,7 +95,7 @@ def test_prompts_cover_reasoning_agents_only():
     from agents.intelligence.v2.agent import _RECURSION_LIMIT, V2_AGENTS
     from agents.intelligence.v2.prompts import AGENT_PROMPTS
 
-    assert V2_AGENTS == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder"}
+    assert V2_AGENTS == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "bid_terms", "technical_terms"}
     assert _RECURSION_LIMIT == 12
     for name, p in AGENT_PROMPTS.items():
         assert "{reference_no}" in p and "search_tender" in p and "stop" in p.lower(), name

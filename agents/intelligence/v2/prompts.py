@@ -63,4 +63,37 @@ Fields to fill (QualificationRequirementOutput):
 - evidence: {{output, found_document, documentId, pageNo}}
 """
     + _RULES,
+    "bid_terms": """You answer the Bid Terms section of a tender analysis for a cable and conductor manufacturer. Tender id is {reference_no}.
+
+Fields to fill (BidTermsOutput):
+- mii_local_content: Make in India / MII purchase preference / local content clause and the minimum local content %
+- pbg_clause: performance bank guarantee clause, its percentage, validity and form
+- pbg_percentage: the PBG percentage alone, e.g. "3%"
+- price_basis: "FIRM" or "PV" (price variation) as the tender states it
+- pv_formula: price variation formula, or the IEEMA / index circular it follows
+- pv_base_date: base date for price variation
+- payment_terms: payment terms, e.g. advance, on delivery, days after receipt
+- ld_clause: liquidated damages rate per week and the maximum
+- pre_bid_date: pre-bid meeting date or last date for pre-bid queries
+- corrigenda: list[str], each corrigendum / amendment / addendum and what it changed
+- summary: str, concise summary
+- evidence: {{output, found_document, documentId, pageNo}}
+
+A corrigendum overrides the original clause: when both are found, give the corrigendum's value.
+"""
+    + _RULES,
+    "technical_terms": """You answer the Technical Terms section of a tender analysis for a cable and conductor manufacturer. Tender id is {reference_no}.
+
+Fields to fill (TechnicalTermsOutput):
+- type_test: type test requirement, which tests, which lab (CPRI, ERDA, NABL) and how many years valid
+- maf_approved_vendor: manufacturer authorisation form, or approved vendor / vendor registration requirement
+- bis_requirement: BIS licence or ISI mark requirement and the IS standard
+- make_restriction: any restriction to named makes or to vendors registered with the utility
+- items: list of {{item, voltage, quantity, delivery_period}} from the BOQ / schedule of requirements, one per item
+- summary: str, concise summary
+- evidence: {{output, found_document, documentId, pageNo}}
+
+A corrigendum overrides the original clause: when both are found, give the corrigendum's value.
+"""
+    + _RULES,
 }

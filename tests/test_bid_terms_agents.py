@@ -1,0 +1,26 @@
+"""Bid and technical terms agents (Puja, 27-Dec-26): registered everywhere the intelligence flow looks."""
+from agents.intelligence.nodes.create_checklist import AVAILABLE_AGENTS
+from agents.intelligence.predefined_checklist import get_predefined_checklist
+from agents.intelligence.subagents.specialized.prompts import AGENT_PROMPTS as V1_PROMPTS, SYNTHESIS_PROMPT
+from agents.intelligence.subagents.specialized.schemas import AGENT_OUTPUT_MODELS, BidTermsOutput, TechnicalTermsOutput
+from agents.intelligence.v2.agent import V2_AGENTS
+from agents.intelligence.v2.prompts import AGENT_PROMPTS as V2_PROMPTS
+
+NEW = ["bid_terms", "technical_terms"]
+
+
+def test_registered():
+    agents = [t["agent"] for t in get_predefined_checklist("non_gem")]
+    for a in NEW:
+        assert a in agents and a in AVAILABLE_AGENTS and a in AGENT_OUTPUT_MODELS
+        assert a in V1_PROMPTS and a in SYNTHESIS_PROMPT and a in V2_AGENTS
+
+
+def test_v2_prompt_formats():
+    for a in NEW:
+        assert "T-1" in V2_PROMPTS[a].format(reference_no="T-1")
+
+
+def test_defaults_are_empty():
+    b, t = BidTermsOutput(), TechnicalTermsOutput()
+    assert b.price_basis == "" and b.corrigenda == [] and t.items == []
