@@ -13,6 +13,16 @@ from agents.relevance.prompts import DEFAULT, DEFAULT_CATEGORY, FEEDBACK_RULE, P
 
 logger = logging.getLogger(__name__)
 
+# Tender document text the caller may send beside the brief (BOQ, item list, scope); read with it so a tender is not judged by its
+# short brief alone (Puja, 27-Dec-26). Each is cut to keep the prompt small.
+DOC_KEYS = ("boq", "items", "itemdescription", "item_description", "scope", "scopeofwork", "documents", "doctext", "doc_text")
+DOC_CHARS = 6000
+
+
+def doc_text(extra: dict[str, Any]) -> str:
+    parts = [f"{k}: {str(extra[k]).strip()[:DOC_CHARS]}" for k in extra if k.replace(" ", "").lower() in DOC_KEYS and str(extra[k] or "").strip()]
+    return "\n".join(parts)
+
 
 class RelevanceVerdict(BaseModel):
     model_config = ConfigDict(extra="ignore")
@@ -69,7 +79,9 @@ def analyze(state: dict[str, Any]) -> dict[str, Any]:
         result = structured.invoke(
             [
                 ("system", system_prompt),
-                ("human", f"item category: {itemcategory or 'unspecified'}\ntender amount: {tenderamount or 'unspecified'}\nbrief: {brief}\n\nhuman feedback:\n{feedback_text}"),
+                ("human", f"item category: {itemcategory or 'unspecified'}\ntender amount: {tenderamount or 'unspecified'}\nbrief: {brief}"
+                 + (f"\n\ntender documents:\n{docs}" if (docs := doc_text(extra)) else "")
+                 + f"\n\nhuman feedback:\n{feedback_text}"),
             ]
         )
         if not result:

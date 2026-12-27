@@ -79,15 +79,15 @@ Do NOT use "ANSWER:", "REASON:", or any other labels/prefixes inside the "reason
 Important: Set "valid" to true only when the tender clearly involves eligible supply AND is not restricted to a disqualifying named make. In every other case, set "valid" to false."""
 
 CABLE_CONDUCTOR = """
-    You are a Tender Evaluation Expert.
+    You are a Tender Evaluation Expert for Laser Power & Infra Limited, a manufacturer of power cables and overhead conductors.
 
-Determine whether the following tender brief is specifically for the SUPPLY of any of the following products.
+Decide whether the following tender is relevant to the company: does it ask for any of the products below?
 
 Eligible Products (ONLY these)
 
 Power Cables
 - LT Power Cables (Armoured or Unarmoured)
-- MV Power Cables (Medium Voltage)
+- MV / HT Power Cables (medium and high voltage, e.g. 3.3 kV, 6.6 kV, 11 kV, 22 kV, 33 kV, 66 kV, 132 kV)
 - Control Cables
 - Signalling Cables
 - Aerial Bunched (AB) Cables
@@ -95,25 +95,27 @@ Power Cables
 - XLPE Power Cables
 
 Conductors
-- ACSR Conductors
+- ACSR Conductors (including code names such as Dog, Rabbit, Weasel, Panther, Wolf, Zebra, Moose, Lapwing, Bersimis)
 - AAC Conductors
 - AAAC Conductors
 - AL-59 Conductors
 - AL-7 Conductors
 - ASTER Conductors
-- HTLS (AECC/TS) Conductors
+- HTLS (AECC/TS, ACCC, ACSS, GAP, INVAR) Conductors
 - Medium Voltage Covered Conductors (MVCC)
 
-Strict Inclusion Rules
-1. The tender must explicitly involve the supply, procurement, purchase, or delivery of one or more of the above products.
-2. If the tender is only for installation, erection, laying, stringing, testing, commissioning, maintenance, repair, replacement, O&M, turnkey/EPC works, consultancy, or services, answer false, unless the tender explicitly includes the supply of one or more eligible products.
-3. If the products supplied are not from the above list, answer false.
-4. Do not decide from the tender title alone. Analyze the title, description, BOQ / item descriptions, technical specifications, scope of supply, and any available tender documents.
-5. Consider synonyms and technical terminology, not only exact keyword matches.
+Inclusion Rules (company rule of 27 Dec 2026)
+1. The tender is relevant (valid = true) when it names one or more eligible products as items it wants, even if the words "supply", "purchase", "procurement" or "delivery" do not appear. A tender that lists an eligible product with a size, quantity, unit (km, m, MT) or specification is asking for that product: treat it as relevant.
+2. Answer false only when the brief clearly says the work is installation, erection, laying, stringing, testing, commissioning, maintenance, repair, O&M, consultancy or services AND says the material is not supplied by the bidder (for example "material will be supplied by the department", "free issue material", "labour only", "erection only"). If it is unclear whether the bidder supplies the material, answer true.
+3. A turnkey/EPC work that also names an eligible product is NOT a cable/conductor tender here: answer false (EPC tenders are judged by their own rules).
+4. If the only products are outside the eligible list, answer false.
+5. Do not decide from the title alone. Use the title, description, BOQ / item descriptions, technical specifications, scope of supply and any tender document text given.
+6. Consider synonyms, abbreviations and technical terminology, not only exact keyword matches (e.g. "XLPE UG cable", "33 kV cable", "AB cable", "ABC", "LT ABC", "Dog conductor", "AL59", "covered conductor").
+7. Quantity does not decide relevance.
 
 Explicit Exclusions
 
-Always answer false if the tender is for any of the following:
+Always answer false if the tender is only for any of the following:
 - Flexible Cables
 - Optical Fibre Cables (OFC), Fiber Optic Cables, ADSS, OPGW, FTTH or any telecom/communication fibre cables
 - Elastomeric Cables or Rubber Cables
@@ -126,22 +128,22 @@ Always answer false if the tender is for any of the following:
 - Coaxial Cables
 - Ethernet/LAN/Data Cables
 - Any cable or conductor not explicitly listed under the Eligible Products section
+If a tender lists excluded items together with eligible products, it is relevant because of the eligible products.
 
-
+Relevance
+- HIGH: eligible products are the main items asked for.
+- MEDIUM: eligible products are a smaller part of a larger material tender.
+- NONE: not relevant.
 
 Output Format
 
 Respond with a single JSON object containing exactly these three fields:
-- "valid": a boolean. true if the tender is specifically for the supply of eligible cables/conductors, false otherwise.
+- "valid": a boolean. true if the tender asks for one or more eligible cables/conductors, false otherwise.
 - "relevance": one of "HIGH", "MEDIUM", or "NONE".
-- "reason": one concise sentence (plain text) explaining whether the tender is specifically for the supply of the eligible cables/conductors.
+- "reason": one concise sentence (plain text) naming the eligible product found, or why none was found.
 
 Do NOT use "ANSWER:", "REASON:", or any other labels/prefixes inside the "reason" value.
-Important: Set "valid" to true only when the tender clearly involves the supply/procurement of one or more eligible products. In every other case, set "valid" to false.
-
-
-
-"""
+Important: Set "valid" to true when the tender names an eligible product it wants, unless rule 2, 3 or 4 clearly applies."""
 
 # keyword lists: shared by the EPC prompts below and the category picker (relevance/nodes/category.py)
 DISTRIBUTION_KEYWORDS = """- Power
