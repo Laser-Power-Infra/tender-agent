@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -29,6 +30,40 @@ class RelevanceVerdict(BaseModel):
 
     valid: bool = Field(description="whether the brief is a valid tender fit for the company")
     reason: str = Field(description="why the brief is or is not valid; name the human feedback when it decided the verdict")
+
+
+# Second reviewer (Puja, 28-Dec-26): a second, independent AI read of the same tender. It never changes the first verdict and never hides
+# or deletes a tender; it only adds a second opinion. When the two disagree the tender is flagged needs_review for a person to decide.
+# Model: RELEVANCE_CHECK_MODEL when set (a different model is the better check), else the normal chat model.
+CHECK_RULE = (
+    "You are a second, independent reviewer. Another reviewer has already judged this tender, but you do not see that answer. "
+    "Judge it yourself from the brief, the tender documents and the human feedback, by the same rules. Do not guess: when the text "
+    "does not show the tender is a fit, say so."
+)
+
+
+def second_opinion(messages: list[tuple[str, str]], invoke=None) -> dict[str, Any] | None:
+    """The second reviewer's {valid, reason}, or None when it could not answer (the first verdict then stands alone)."""
+    try:
+        if invoke is None:
+            model = (os.environ.get("RELEVANCE_CHECK_MODEL") or "").strip()
+            llm = get_llm(model) if model else get_llm()
+            invoke = llm.with_structured_output(RelevanceVerdict).invoke
+        sys_prompt, human = messages[0][1], messages[1][1]
+        res = invoke([("system", f"{sys_prompt}\n\n{CHECK_RULE}"), ("human", human)])
+        return {"valid": bool(res.valid), "reason": res.reason} if res else None
+    except Exception as e:
+        logger.error("relevance second reviewer failed error=%s", f"{type(e).__name__}: {e}", exc_info=True)
+        return None
+
+
+def with_second_opinion(verdict: dict[str, Any], second: dict[str, Any] | None) -> dict[str, Any]:
+    """Pure: the verdict with the second opinion added. `valid` and `reason` (the first reviewer's) are never changed."""
+    out = dict(verdict)
+    out["second_opinion"] = second
+    out["reviewers_agree"] = None if second is None else second["valid"] == verdict.get("valid")
+    out["needs_review"] = second is not None and second["valid"] != verdict.get("valid")
+    return out
 
 
 def _format_hit(h: dict) -> str:
@@ -76,18 +111,17 @@ def analyze(state: dict[str, Any]) -> dict[str, Any]:
     try:
         llm = get_llm()
         structured = llm.with_structured_output(RelevanceVerdict)
-        result = structured.invoke(
-            [
-                ("system", system_prompt),
-                ("human", f"item category: {itemcategory or 'unspecified'}\ntender amount: {tenderamount or 'unspecified'}\nbrief: {brief}"
-                 + (f"\n\ntender documents:\n{docs}" if (docs := doc_text(extra)) else "")
-                 + f"\n\nhuman feedback:\n{feedback_text}"),
-            ]
-        )
+        messages = [
+            ("system", system_prompt),
+            ("human", f"item category: {itemcategory or 'unspecified'}\ntender amount: {tenderamount or 'unspecified'}\nbrief: {brief}"
+             + (f"\n\ntender documents:\n{docs}" if (docs := doc_text(extra)) else "")
+             + f"\n\nhuman feedback:\n{feedback_text}"),
+        ]
+        result = structured.invoke(messages)
         if not result:
             raise ValueError("empty structured output")
-        verdict = {"valid": result.valid, "reason": result.reason, "category": category}
-        logger.info("analyze ref=%s valid=%s", ref, result.valid)
+        verdict = with_second_opinion({"valid": result.valid, "reason": result.reason, "category": category}, second_opinion(messages))
+        logger.info("analyze ref=%s valid=%s second=%s needs_review=%s", ref, result.valid, (verdict["second_opinion"] or {}).get("valid"), verdict["needs_review"])
     except Exception as e:
         err = f"{type(e).__name__}: {e}"
         logger.error("analyze failed ref=%s error=%s", ref, err, exc_info=True)
