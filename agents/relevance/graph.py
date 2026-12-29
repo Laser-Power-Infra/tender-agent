@@ -26,10 +26,11 @@ def build_relevance_graph():
     g.add_conditional_edges(
         START,
         _route,
-        {"analysis": "search", "feedback": "feedback"},
+        {"analysis": "category", "feedback": "feedback"},
     )
-    g.add_edge("search", "category")
-    g.add_edge("category", "analysis")
+    # category first, so the feedback search looks only inside the tender's own category (Puja, 29-Dec-26)
+    g.add_edge("category", "search")
+    g.add_edge("search", "analysis")
     # Rollback: restore these two edges and delete the direct edge below.
     # g.add_edge("analysis", "webhook")
     # g.add_edge("webhook", END)

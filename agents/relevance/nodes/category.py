@@ -66,6 +66,25 @@ def decide(brief: str) -> str | None:
     return None
 
 
+def same_category(c: str | None) -> str | None:
+    """One spelling per category: the cable prompt is keyed both cable_conductor and cables_conductors."""
+    c = (c or "").strip().lower() or None
+    return "cables_conductors" if c in ("cable_conductor", "cables_conductors") else c
+
+
+def feedback_category(brief: str, incoming: str | None, company: str | None = None) -> str | None:
+    """The category a relevance feedback belongs to: the rules on its brief first (only categories the company has a
+    prompt for, so GMD stays valve), else the category it came with.
+    A work tender sent as cables_conductors is not counted as cable feedback."""
+    decided = decide(brief or "")
+    if decided and (not company or f"{company}_{decided}" in PROMPTS):
+        return decided
+    inc = same_category(incoming)
+    if inc == "cables_conductors" and WORK.search((brief or "").lower()):
+        return None
+    return inc
+
+
 def category_point_id(ref: str, brief: str, company: str) -> str:
     # one point per tender+company (per brief when the feedback has no reference no): newer feedback replaces older
     return str(uuid.uuid5(uuid.NAMESPACE_DNS, f"category:{ref or brief}:{company}"))

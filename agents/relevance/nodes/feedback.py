@@ -45,6 +45,9 @@ def embed_feedback(state: dict[str, Any]) -> dict[str, Any]:
         return {"status": "failed", "error": err, "chunk": chunk}
 
     point_id = feedback_point_id(ref, state.get("company"))
+    # the category this feedback belongs to (Puja, 29-Dec-26: feedback counts only inside its own category)
+    from agents.relevance.nodes.category import feedback_category
+    category = feedback_category(brief, state.get("category") or extra.get("category"), str(state.get("company") or "").lower() or None)
     logger.info(
         "embed_feedback ref=%s company=%s extra_keys=%s chunk=%r",
         ref, state.get("company"), list(extra.keys()), chunk[:500],
@@ -66,6 +69,7 @@ def embed_feedback(state: dict[str, Any]) -> dict[str, Any]:
                         "text": chunk,
                         "brief": brief,
                         "feedback": human,
+                        "category": category,
                     },
                 )
             ],
