@@ -75,6 +75,11 @@ Fields to fill (BidTermsOutput):
 - payment_terms: payment terms, e.g. advance, on delivery, days after receipt
 - ld_clause: liquidated damages rate per week and the maximum
 - pre_bid_date: pre-bid meeting date or last date for pre-bid queries
+- emd_on_part_quantity: if a bidder quotes only part of the tendered quantity, may the EMD / bid security / its bank guarantee
+  be reduced in proportion? Begin with "Allowed", "Not allowed" or "Not clear", then a colon and the rule in under 40 words,
+  with the minimum quantity that may be quoted. Answer for a general bidder: a reduction only for local SSI / MSME or sick
+  units is "Not allowed" for us, and say who gets it. A fixed EMD amount with part quotes allowed and nothing said about
+  reducing it is "Not clear". Empty when the tender says nothing about quoting part of the quantity
 - corrigenda: list[str], each corrigendum / amendment / addendum and what it changed
 - summary: str, concise summary
 - evidence: {{output, found_document, documentId, pageNo}}

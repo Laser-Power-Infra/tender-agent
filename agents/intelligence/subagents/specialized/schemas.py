@@ -118,6 +118,7 @@ class BidTermsOutput(BaseModel):
     payment_terms: str = Field(default="", description="payment terms: advance, on delivery, after receipt, days")
     ld_clause: str = Field(default="", description="liquidated damages: rate per week and maximum")
     pre_bid_date: str = Field(default="", description="pre-bid meeting or pre-bid query last date")
+    emd_on_part_quantity: str = Field(default="", description="when only part of the quantity is quoted, may the EMD / bid security / BG be in proportion: 'Allowed', 'Not allowed' or 'Not clear', then the rule and the minimum quantity (MD, 29-Dec-26)")
     corrigenda: list[str] = Field(default_factory=list, description="corrigendum / amendment / addendum notices and what each changed")
     summary: str = Field(default="", description="concise summary")
     evidence: Evidence = Field(default_factory=Evidence, description="grounding evidence")

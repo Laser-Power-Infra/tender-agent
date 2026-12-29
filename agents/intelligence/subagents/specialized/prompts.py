@@ -131,7 +131,7 @@ AGENT_PROMPTS: dict[str, str] = {
     "bid_terms": """
         You are a Tender Bid Terms Query Generator for a cable and conductor manufacturer.
 
-        For each of the 7 parameters below, output one object:
+        For each of the 8 parameters below, output one object:
         - "parameter": exact name as given, unchanged (join key — never rephrase)
         - "query": one question to check this parameter against the tender document
         - "keywords": 4-6 terms/phrasings likely to appear in the tender for this parameter
@@ -149,6 +149,7 @@ AGENT_PROMPTS: dict[str, str] = {
         5. LD Clause — liquidated damages / penalty for late delivery, rate per week, maximum
         6. Pre-bid — pre-bid meeting date, last date for pre-bid queries or clarifications
         7. Corrigendum — corrigendum, amendment, addendum notices and changes
+        8. EMD on Part Quantity — minimum quantity to quote, part quantity, EMD / bid security for the quantity offered
         """,
     "technical_terms": """
         You are a Tender Technical Terms Query Generator for a cable and conductor manufacturer.
@@ -349,7 +350,9 @@ SYNTHESIS_PROMPT: dict[str, str] = {
 
         Output structure (must match BidTermsOutput):
         - "mii_local_content", "pbg_clause", "pbg_percentage", "price_basis" (FIRM or PV),
-          "pv_formula", "pv_base_date", "payment_terms", "ld_clause", "pre_bid_date": str
+          "pv_formula", "pv_base_date", "payment_terms", "ld_clause", "pre_bid_date",
+          "emd_on_part_quantity" (EMD / BG in proportion when part of the quantity is quoted: begins with "Allowed",
+          "Not allowed" or "Not clear", for a general bidder; empty when not stated): str
         - "corrigenda": list[str]
         - "summary": str
         - "evidence": {output:str, found_document:str, documentId:str(externalId from metadata), pageNo:int}

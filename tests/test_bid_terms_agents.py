@@ -24,3 +24,11 @@ def test_v2_prompt_formats():
 def test_defaults_are_empty():
     b, t = BidTermsOutput(), TechnicalTermsOutput()
     assert b.price_basis == "" and b.corrigenda == [] and t.items == []
+
+
+def test_emd_on_part_quantity():
+    """MD, 29-Dec-26: may the EMD / BG be in proportion when only part of the quantity is quoted. Asked in both flows, empty until found."""
+    assert BidTermsOutput().emd_on_part_quantity == ""
+    assert "EMD on Part Quantity" in V1_PROMPTS["bid_terms"]
+    for p in (SYNTHESIS_PROMPT["bid_terms"], V2_PROMPTS["bid_terms"]):
+        assert "emd_on_part_quantity" in p and "Not allowed" in p
