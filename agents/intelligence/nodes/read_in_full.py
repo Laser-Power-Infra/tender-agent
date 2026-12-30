@@ -1,9 +1,12 @@
-"""A short tender is read in full: the section gets every page instead of the best search hits.
+"""A tender is read in full: each section gets every page instead of the best search hits.
 
 Search showed a GeM bid's section only some of its pages, so a figure in a table (one schedule's EMD, the manufacturer's turnover)
-went missing. Of a longer tender, the qualification section gets the pages that speak of qualification, whole; the other sections keep
+went missing. The pages stand first in the request and are the same for every section, so only the first section pays for them in full.
+Of a very long tender, the qualification section gets the pages that speak of qualification, whole; the other sections keep
 the search.
 """
+import html
+import json
 import logging
 import re
 
@@ -14,8 +17,8 @@ from lib.core.llm import get_llm
 
 logger = logging.getLogger(__name__)
 
-# about 15k tokens a section; a GeM bid with its tables is about half of it
-MAX_CHARS = 60000
+# about 50k tokens; the sections after the first read them from the cache
+MAX_CHARS = 200000
 _SOURCE_TEXT_CHARS = 500
 
 # A longer tender: how much of it a section may read, and the words that make a page worth reading (weight, pattern)
@@ -53,6 +56,9 @@ _EXTRA = {
 - Leave out what is no test of the bidder: EMD, performance guarantee, delivery, payment, price, reverse auction, purchase
   preference, how to upload or who evaluates. Relaxations, explanations and definitions belong to the requirement they concern,
   not in an entry of their own. State the same requirement once, from its most complete sentence.
+- Also list what gets a bidder or its offer rejected although every document is there: defaults, late or short supplies on earlier
+  contracts, blacklisting, dues, and the least share of the items or quantity that must be quoted. These often stand far from the
+  eligibility clause, among the general conditions. Also who may not quote, such as dealers or business associates.
 - exact_words is copied letter for letter, spelling mistakes included. For a table row copy the label and its value.
 """,
     "technical_terms": "- items: one entry for every schedule or BOQ line. Take the size from its own description; if no size is stated, say so.\n",
@@ -62,7 +68,7 @@ _EXTRA = {
 
 def compact(text: str) -> str:
     """The page without the padding of its tables: docling fills every cell with spaces to the widest one, many times the text itself."""
-    text = re.sub(r"[ \t\u00a0]{2,}", " ", text)
+    text = re.sub(r"[ \t\u00a0]{2,}", " ", html.unescape(text))
     return re.sub(r"\n{3,}", "\n\n", re.sub(r"-{4,}", "---", text)).strip()
 
 
@@ -96,6 +102,25 @@ def pages_about(pages: list[tuple[str, int, str]], limit: int, words: list[tuple
     return [pages[i] for i in sorted(kept)]
 
 
+def ask(OutputModel, instructions: str, context: str):
+    """The section's answer. The documents come first and are marked for the cache, and the form of the answer stands in the last message:
+    given as a schema it would come before the documents and every section would pay for them anew. An answer that does not fit the form,
+    or a refused request, is asked again with the schema."""
+    documents = {"type": "text", "text": context, "extras": {"prompt_cache_breakpoint": {"mode": "explicit"}}}
+    form = json.dumps(OutputModel.model_json_schema(), ensure_ascii=False)
+    try:
+        out = get_llm().with_structured_output(OutputModel, method="json_mode").invoke([
+            ("system", "You read the documents of one tender and answer the question that follows them, from the documents alone."),
+            ("human", [documents]),
+            ("human", f"{instructions}\nAnswer with one JSON object that fits this JSON schema, never with null:\n{form}"),
+        ])
+        if out:
+            return out
+    except Exception as e:
+        logger.warning("read_in_full json answer failed, asking with the schema: %s: %s", type(e).__name__, str(e)[:300])
+    return get_llm().with_structured_output(OutputModel).invoke([("system", instructions), ("human", context)])
+
+
 def read_in_full(state: dict) -> dict | None:
     """The finished task, or None when the tender is long or not stored, the section has no such prompt, or the reading failed:
     then the search does it as before."""
@@ -119,9 +144,7 @@ def read_in_full(state: dict) -> dict | None:
             return None
         fields = AGENT_PROMPTS[agent].split("\nHow to work:")[0].format(reference_no=reference_no)
         context = "\n\n".join(f"[{file}, page {page}]\n{text}" for file, page, text in pages)
-        out = get_llm().with_structured_output(AGENT_OUTPUT_MODELS[agent]).invoke(
-            [("system", fields + "\n" + _RULES.replace("{given}", given) + _EXTRA.get(agent, "")), ("human", context)]
-        )
+        out = ask(AGENT_OUTPUT_MODELS[agent], fields + "\n" + _RULES.replace("{given}", given) + _EXTRA.get(agent, ""), context)
         if not out:
             return None
         result = check_clauses(out.model_dump(), pages)
