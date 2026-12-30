@@ -32,6 +32,9 @@ jobs:
           $reporters = @(docker compose ps -q intelligence-agent).Count
           Write-Host ("Before: ingestion {0}, intelligence {1}, free memory {2:N0} MB" -f $readers, $reporters, $free)
 
+          $ids = @(docker compose ps -q ingestion-agent) + @(docker compose ps -q intelligence-agent) + @(docker compose ps -q relevance-agent)
+          docker stats --no-stream --format "{{.Name}}  {{.MemUsage}}" $ids
+
           # A reader may use 6 GB (its limit in compose.yml), a report writer about 2 GB. Kept free: 4 GB for the rest of the
           # server and 6 GB for the running reader, which may be idle now
           $room = $free - 4096 - 6144
