@@ -1,0 +1,96 @@
+"""A short tender is read in full: the section gets every page instead of the best search hits.
+
+Search showed a GeM bid's section only some of its pages, so a figure in a table (one schedule's EMD, the manufacturer's turnover)
+went missing. A longer tender keeps the search.
+"""
+import logging
+
+from agents.intelligence.subagents.specialized.clauses import check_clauses
+from agents.intelligence.subagents.specialized.schemas import AGENT_OUTPUT_MODELS
+from agents.intelligence.v2.prompts import AGENT_PROMPTS
+from lib.core.llm import get_llm
+
+logger = logging.getLogger(__name__)
+
+# about 15k tokens a section; a GeM bid with its tables is about half of it
+MAX_CHARS = 60000
+_SOURCE_TEXT_CHARS = 500
+
+_RULES = """
+How to work:
+- You are given every page of this tender's documents, as "[file, page N]" blocks. Read them all to the end: tables, conditions
+  in small print, and the buyer's added terms.
+- A tender may have several schedules or items. When a value is set per schedule or item, give every one of them, none left out;
+  for an amount also give the total.
+- A value may stand in a table far from its heading, and a table may go on over the page. When a page says that a condition applies,
+  look for its figure on the other pages before you leave it out.
+- Leave a field empty when the tender does not state it. Never fill a typical tender default.
+- evidence: from the page that answered the most fields. output is a paraphrase under 25 words, found_document is the file name in
+  the block header, pageNo is its page.
+"""
+
+_EXTRA = {
+    "qualification_requirement_finder": """- requirements: list every condition a bidder is checked on, each as its own entry: each turnover figure (the bidder's and the
+  manufacturer's or OEM's are two entries), each past supply or experience condition with its quantity or percentage and its period,
+  each certificate, licence, test report or document that must be shown. Keep "in any one year" and "in each year" apart: they are
+  different requirements. Say in requirement the figure, the period and who it applies to.
+- exact_words is copied letter for letter, spelling mistakes included. For a table row copy the label and its value.
+""",
+    "technical_terms": "- items: one entry for every schedule or BOQ line. Take the size from its own description; if no size is stated, say so.\n",
+    "emd_agent": "- emdAmount: the EMD of every schedule in order, then the total of all schedules, e.g. \"Schedule 1: Rs 1,00,000; Schedule 2: ...; total Rs ...\".\n",
+}
+
+
+def pages_of(reference_no: str) -> list[tuple[str, int, str]]:
+    """(file, page, markdown) of the tender's documents as last read; a file read twice counts once."""
+    from sqlmodel import Session, select
+
+    from lib.database.connection import engine
+    from lib.database.models import Document, DocumentPage
+
+    with Session(engine) as session:
+        docs = session.exec(select(Document).where(Document.reference_no == reference_no).order_by(Document.id)).all()
+        latest = {d.document_name or d.document_id: d.document_id for d in docs}
+        names = {document_id: name for name, document_id in latest.items()}
+        rows = session.exec(
+            select(DocumentPage).where(DocumentPage.document_id.in_(list(names))).order_by(DocumentPage.document_id, DocumentPage.page_no)
+        ).all()
+        return [(names[r.document_id], r.page_no, r.markdown or r.text) for r in rows if (r.markdown or r.text or "").strip()]
+
+
+def read_in_full(state: dict) -> dict | None:
+    """The finished task, or None when the tender is long or not stored, the section has no such prompt, or the reading failed:
+    then the search does it as before."""
+    task = state.get("task") or {}
+    agent = (state.get("agent") or task.get("agent") or "").strip()
+    reference_no = (state.get("reference_no") or "").strip()
+    task_id = task.get("task_id")
+    if agent not in AGENT_PROMPTS or not reference_no:
+        return None
+    try:
+        pages = pages_of(reference_no)
+        size = sum(len(text) for _, _, text in pages)
+        if not pages or size > MAX_CHARS:
+            logger.info("read_in_full no agent=%s ref=%s pages=%s chars=%s", agent, reference_no, len(pages), size)
+            return None
+        fields = AGENT_PROMPTS[agent].split("\nHow to work:")[0].format(reference_no=reference_no)
+        context = "\n\n".join(f"[{file}, page {page}]\n{text}" for file, page, text in pages)
+        out = get_llm().with_structured_output(AGENT_OUTPUT_MODELS[agent]).invoke(
+            [("system", fields + "\n" + _RULES + _EXTRA.get(agent, "")), ("human", context)]
+        )
+        if not out:
+            return None
+        result = check_clauses(out.model_dump(), pages)
+    except Exception as e:
+        logger.error("read_in_full failed, using the search agent=%s ref=%s error=%s: %s", agent, reference_no, type(e).__name__, e, exc_info=True)
+        return None
+    sources = [
+        {"chunk_id": None, "document": "", "text": text[:_SOURCE_TEXT_CHARS], "score": None, "source_file": file, "page": page}
+        for file, page, text in pages
+    ]
+    logger.info("read_in_full done agent=%s ref=%s pages=%s chars=%s", agent, reference_no, len(pages), size)
+    return {
+        "checklist": [{**task, "status": "success", "error": None}],
+        "agent_results": {task_id or agent: {"task_id": task_id, "agent": agent, "status": "success", "result": result, "sources": sources, "error": None}},
+        "errors": [],
+    }

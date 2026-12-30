@@ -2,6 +2,7 @@ import logging
 
 from langgraph.errors import GraphRecursionError
 
+from agents.intelligence.nodes.read_in_full import read_in_full
 from agents.intelligence.nodes.run_task import run_task as run_task_v1
 from agents.intelligence.state import DEGRADED_STATUSES, is_done
 from agents.intelligence.subagents.specialized.clauses import check_clauses
@@ -32,6 +33,10 @@ def run_task(state: dict) -> dict:
     agent = (state.get("agent") or task.get("agent") or "").strip()
     if agent not in V2_AGENTS:
         return run_task_v1(state)
+
+    full = read_in_full(state)
+    if full:
+        return full
 
     reference_no = (state.get("reference_no") or "").strip()
     task_id = task.get("task_id")

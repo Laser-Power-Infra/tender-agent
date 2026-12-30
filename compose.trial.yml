@@ -6,6 +6,8 @@ services:
     restart: unless-stopped
     env_file:
       - D:/tender-agent/.env.production
+    environment:
+      INTELLIGENCE_QUEUE: "agent:intelligence:trial"
     volumes:
       - model-cache:/models
     networks:

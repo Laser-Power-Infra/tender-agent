@@ -1,6 +1,6 @@
 name: Trial QR agent beside the running one
 # Builds this branch as the image tag "trial" and starts one more intelligence worker from it, in a compose project of its own. The
-# running workers are not pulled, recreated or stopped; both take jobs from the same queue. Starts when .github/trial-qr-agent
+# running workers are not pulled, recreated or stopped, and the trial listens on a queue of its own. Starts when .github/trial-qr-agent
 # changes: "start" runs the trial worker, "stop" takes it away again.
 on:
   push:

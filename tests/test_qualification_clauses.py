@@ -45,3 +45,39 @@ def test_the_section_sees_whole_chunks():
     long = "word " * 220
     assert len(_build_context(AGENT, [_hit(long, i) for i in range(5)])) > 5 * 1000
     assert _build_context("emd_agent", [_hit(long, i) for i in range(5)]).count("page:") == 2
+
+
+def test_whole_pages_a_table_row_and_a_clause_over_the_page():
+    pages = [("a.pdf", 5, "| Turnover of the OEM | 13357 Lakh |\nThe bidder should have supplied"), ("a.pdf", 6, "cable in each of the last three years.")]
+    row = check_clauses(_row("Turnover of the OEM | 13357 Lakh", ["13357 Lakh"]), pages)["requirements"][0]
+    assert (row["exact_words"], row["deciding_words"], row["page"]) == ("Turnover of the OEM 13357 Lakh", ["13357 Lakh"], 5)
+    assert check_clauses(_row("bidder should have supplied cable in each of the last three years."), pages)["requirements"][0]["page"] == 5
+
+
+def test_a_short_tender_is_read_in_full(monkeypatch):
+    from agents.intelligence.nodes import read_in_full as r
+
+    seen = []
+
+    class LLM:
+        def with_structured_output(self, model):
+            self.model = model
+            return self
+
+        def invoke(self, messages):
+            seen.append(messages)
+            return self.model.model_validate(_row(WORDS)) if "requirements" in self.model.model_fields else self.model()
+
+    monkeypatch.setattr(r, "get_llm", LLM)
+    monkeypatch.setattr(r, "pages_of", lambda ref: [("a.pdf", 1, "EMD"), ("a.pdf", 6, TEXT)])
+    for agent in ("qualification_requirement_finder", "emd_agent", "technical_terms", "bid_terms", "basic_details", "reverse_auction"):
+        out = r.read_in_full({"reference_no": "T/1", "agent": agent, "task": {"task_id": agent, "agent": agent}})
+        assert out["agent_results"][agent]["status"] == "success" and "search_tender" not in seen[-1][0][1] and "T/1" in seen[-1][0][1]
+        assert "[a.pdf, page 6]" in seen[-1][1][1]
+    done = r.read_in_full({"reference_no": "T/1", "agent": AGENT, "task": {"task_id": AGENT}})
+    assert done["agent_results"][AGENT]["result"]["requirements"][0]["page"] == 6
+    # a long tender, one with no stored page and the document lists go to the search
+    assert r.read_in_full({"reference_no": "T/1", "agent": "gem_document_agent", "task": {}}) is None
+    for pages in ([], [("a.pdf", 1, "x" * (r.MAX_CHARS + 1))]):
+        monkeypatch.setattr(r, "pages_of", lambda ref, p=pages: p)
+        assert r.read_in_full({"reference_no": "T/1", "agent": AGENT, "task": {}}) is None

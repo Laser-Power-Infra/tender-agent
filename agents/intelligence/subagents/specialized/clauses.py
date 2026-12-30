@@ -20,17 +20,25 @@ def chunks_of(context: str) -> list[tuple[str, int, str]]:
     return [(m["file"].strip(), int(m["page"]) if m["page"].isdigit() else 0, _flat(m["text"])) for m in _BLOCK.finditer(context or "")]
 
 
-def check_clauses(result: dict, context: str) -> dict:
-    """result with every requirement's words, file and page checked; anything else untouched."""
+def _with_joins(pages: list[tuple[str, int, str]]) -> list[tuple[str, int, str]]:
+    """The pages, then each page's end with the start of the next one: a clause may run over the page. Its page is where it starts."""
+    flat = [(file, page, _flat(text)) for file, page, text in pages]
+    joins = [(f, p, f"{t[-1500:]} {t2[:1500]}") for (f, p, t), (f2, p2, t2) in zip(flat, flat[1:]) if f == f2 and p2 == p + 1]
+    return flat + joins
+
+
+def check_clauses(result: dict, context: str | list[tuple[str, int, str]]) -> dict:
+    """result with every requirement's words, file and page checked; anything else untouched. context: the text the model was shown,
+    or its (file, page, text) list when it was shown whole pages."""
     rows = result.get("requirements")
     if not isinstance(rows, list):
         return result
-    chunks = chunks_of(context)
+    chunks = chunks_of(context) if isinstance(context, str) else _with_joins(context)
     out = []
     for row in rows:
         if not (row.get("requirement") or "").strip():
             continue
-        words = re.sub(r"\s+", " ", row.get("exact_words") or "").strip().strip('"\u201c\u201d').strip()
+        words = re.sub(r"[\s|]+", " ", row.get("exact_words") or "").strip().strip('"\u201c\u201d').strip()
         flat = _flat(words)
         hit = next(((f, p) for f, p, text in chunks if len(flat) >= _MIN and flat in text), None)
         if not hit:

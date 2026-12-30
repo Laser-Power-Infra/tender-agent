@@ -25,6 +25,12 @@ def run_task(state: IntelligenceState) -> dict:
             "errors": [{"node": "run_task", "task_id": task_id, "error": err}],
         }
 
+    from agents.intelligence.nodes.read_in_full import read_in_full  # lazy: it loads the settings, which tests of this module stub
+
+    full = read_in_full(state)
+    if full:
+        return full
+
     try:
         out = get_specialized_graph().invoke({"reference_no": reference_no, "task": task, "agent": agent})
         status = out.get("status") or "success"

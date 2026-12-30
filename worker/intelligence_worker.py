@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 
 import pika
 from pydantic import ValidationError
@@ -8,7 +9,8 @@ from lib.core.config import settings
 from lib.core.webhook_dispatch import client_id_from, job_events
 from worker.schema.job import IntelligenceJob
 
-INTELLIGENCE_QUEUE = "agent:intelligence"
+# a trial worker listens on a queue of its own (compose.trial.yml), so it takes nothing from the running ones
+INTELLIGENCE_QUEUE = os.getenv("INTELLIGENCE_QUEUE") or "agent:intelligence"
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 
