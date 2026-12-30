@@ -1,7 +1,8 @@
 """A short tender is read in full: the section gets every page instead of the best search hits.
 
 Search showed a GeM bid's section only some of its pages, so a figure in a table (one schedule's EMD, the manufacturer's turnover)
-went missing. A longer tender keeps the search.
+went missing. Of a longer tender, the qualification section gets the pages that speak of qualification, whole; the other sections keep
+the search.
 """
 import logging
 import re
@@ -17,9 +18,23 @@ logger = logging.getLogger(__name__)
 MAX_CHARS = 60000
 _SOURCE_TEXT_CHARS = 500
 
+# A longer tender: how much of it a section may read, and the words that make a page worth reading (weight, pattern)
+_PAGES_OF_LONG = {
+    "qualification_requirement_finder": (120000, [
+        (5, r"qualif(?:ying|ication)|eligib|pre-?qualif|\bQR\b|\bPQR\b"),
+        (4, r"turn ?over|net ?worth|solvency|working capital|liquid assets"),
+        (4, r"similar (?:work|supply|suppl|nature|item|material|product|type|cable|conductor|goods)|past (?:experience|performance|suppl)"),
+        (2, r"experience|performance certificate|end[- ]user|previous(?:ly)? suppl|executed (?:order|contract)"),
+        (2, r"type test|test report|\bCPRI\b|\bERDA\b|\bNABL\b"),
+        (2, r"\bBIS\b|\bISI\b|\bISO\b|licen[cs]e"),
+        (2, r"black-?list|debar|banned|land border|joint venture|consortium"),
+        (1, r"documents? (?:required|to be (?:submitted|uploaded|furnished))|registration certificate|manufacturer"),
+    ]),
+}
+
 _RULES = """
 How to work:
-- You are given every page of this tender's documents, as "[file, page N]" blocks. Read them all to the end: tables, conditions
+- You are given {given}, as "[file, page N]" blocks. Read them all to the end: tables, conditions
   in small print, and the buyer's added terms.
 - A tender may have several schedules or items. When a value is set per schedule or item, give every one of them, none left out;
   for an amount also give the total.
@@ -68,6 +83,19 @@ def pages_of(reference_no: str) -> list[tuple[str, int, str]]:
         return [(names[r.document_id], r.page_no, compact(r.markdown or r.text)) for r in rows if (r.markdown or r.text or "").strip()]
 
 
+def pages_about(pages: list[tuple[str, int, str]], limit: int, words: list[tuple[int, str]]) -> list[tuple[str, int, str]]:
+    """The pages that say most about a section, up to limit characters, in the order of the document. The page after a strong one counts
+    too: a list of conditions often goes on without repeating the heading."""
+    own = [sum(weight for weight, pattern in words if re.search(pattern, text, re.I)) for _, _, text in pages]
+    score = [s + (own[i - 1] // 3 if i and pages[i - 1][0] == pages[i][0] else 0) for i, s in enumerate(own)]
+    kept, size = [], 0
+    for i in sorted(range(len(pages)), key=lambda i: (-score[i], i)):
+        if score[i] and size + len(pages[i][2]) <= limit:
+            kept.append(i)
+            size += len(pages[i][2])
+    return [pages[i] for i in sorted(kept)]
+
+
 def read_in_full(state: dict) -> dict | None:
     """The finished task, or None when the tender is long or not stored, the section has no such prompt, or the reading failed:
     then the search does it as before."""
@@ -80,13 +108,19 @@ def read_in_full(state: dict) -> dict | None:
     try:
         pages = pages_of(reference_no)
         size = sum(len(text) for _, _, text in pages)
-        if not pages or size > MAX_CHARS:
+        given = "every page of this tender's documents"
+        if size > MAX_CHARS and agent in _PAGES_OF_LONG:
+            pages = pages_about(pages, *_PAGES_OF_LONG[agent])
+            given = "the pages of this tender's documents that bear on this section, whole; page numbers left out are other matters"
+        elif size > MAX_CHARS:
+            pages = []
+        if not pages:
             logger.info("read_in_full no agent=%s ref=%s pages=%s chars=%s", agent, reference_no, len(pages), size)
             return None
         fields = AGENT_PROMPTS[agent].split("\nHow to work:")[0].format(reference_no=reference_no)
         context = "\n\n".join(f"[{file}, page {page}]\n{text}" for file, page, text in pages)
         out = get_llm().with_structured_output(AGENT_OUTPUT_MODELS[agent]).invoke(
-            [("system", fields + "\n" + _RULES + _EXTRA.get(agent, "")), ("human", context)]
+            [("system", fields + "\n" + _RULES.replace("{given}", given) + _EXTRA.get(agent, "")), ("human", context)]
         )
         if not out:
             return None

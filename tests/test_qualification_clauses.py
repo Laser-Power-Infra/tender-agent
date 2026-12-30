@@ -87,3 +87,16 @@ def test_table_padding_does_not_count():
     from agents.intelligence.nodes.read_in_full import compact
 
     assert compact("| EMD" + " " * 900 + "| 5 lakh |\n|" + "-" * 900 + "|---|\n\n\n\nend") == "| EMD | 5 lakh |\n|---|---|\n\nend"
+
+
+def test_a_long_tender_gives_its_qualification_pages(monkeypatch):
+    from agents.intelligence.nodes import read_in_full as r
+
+    limit, words = r._PAGES_OF_LONG[AGENT]
+    filler = "price schedule and packing " * 200
+    pages = [("a.pdf", n, filler) for n in range(1, 41)]
+    pages[6] = ("a.pdf", 7, "Eligibility criteria: turnover of Rs 5 crore. " + filler)
+    pages[7] = ("a.pdf", 8, "(c) the plant must be in India. " + filler)
+    assert [p for _, p, _ in r.pages_about(pages, limit, words)] == [7, 8]
+    many = [("a.pdf", n, "similar supply, turnover " + filler) for n in range(1, 41)]
+    assert 0 < sum(len(t) for _, _, t in r.pages_about(many, limit, words)) <= limit

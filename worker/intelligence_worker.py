@@ -3,6 +3,7 @@ import logging
 import os
 
 import pika
+from langchain_core.callbacks import get_usage_metadata_callback
 from pydantic import ValidationError
 
 from lib.core.config import settings
@@ -10,7 +11,8 @@ from lib.core.webhook_dispatch import client_id_from, job_events
 from worker.schema.job import IntelligenceJob
 
 # a trial worker listens on a queue of its own (compose.trial.yml), so it takes nothing from the running ones
-INTELLIGENCE_QUEUE = os.getenv("INTELLIGENCE_QUEUE") or "agent:intelligence"
+_MAIN_QUEUE = "agent:intelligence"
+INTELLIGENCE_QUEUE = os.getenv("INTELLIGENCE_QUEUE") or _MAIN_QUEUE
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s - %(message)s")
 
@@ -65,6 +67,20 @@ def _trace_config(reference_no: str) -> dict | None:
     return {"callbacks": [CallbackHandler()], "metadata": {"langfuse_session_id": reference_no}}
 
 
+def _trial_extras(reference_no: str, usage: dict) -> dict:
+    """A trial's report also carries what it was made from, so it can be checked against the document: tokens used, and the pages."""
+    if INTELLIGENCE_QUEUE == _MAIN_QUEUE:
+        return {}
+    from agents.intelligence.nodes.read_in_full import pages_of
+
+    try:
+        pages = [{"file": file, "page": page, "text": text} for file, page, text in pages_of(reference_no)]
+    except Exception as e:
+        logger.error("pages for the trial check not read: %s", e)
+        pages = []
+    return {"trial": {"usage": usage, "pages": pages}}
+
+
 def handle_message(ch, method, properties, body):
     logger.info("Received raw body=%r", body)
     try:
@@ -80,20 +96,22 @@ def handle_message(ch, method, properties, body):
             logger.info("Validated job reference_no=%s tender_type=%r", job.reference_no, job.tender_type)
             # ponytail: wire 6 agents — reverse_auction, basic_details, emd_agent, gem/non_gem/common document
             graph = get_graph()
-            result = graph.invoke(
-                {
-                    "reference_no": job.reference_no,
-                    "tender_type": job.tender_type,
-                    "user_query": payload.get("user_query") or payload.get("userQuery") or "",
-                    "parsed_request": payload.get("parsed_request") or payload.get("parsedRequest") or {},
-                },
-                config=_trace_config(job.reference_no),
-            )
+            with get_usage_metadata_callback() as used:
+                result = graph.invoke(
+                    {
+                        "reference_no": job.reference_no,
+                        "tender_type": job.tender_type,
+                        "user_query": payload.get("user_query") or payload.get("userQuery") or "",
+                        "parsed_request": payload.get("parsed_request") or payload.get("parsedRequest") or {},
+                    },
+                    config=_trace_config(job.reference_no),
+                )
+            logger.info("tokens used ref=%s %s", job.reference_no, used.usage_metadata)
             final = result.get("final_response") or {}
             logger.info("Intelligence done ref=%s final=%r", job.reference_no, final)
             # Partial reports count as success; the failed/degraded lists travel inside the result.
             if final.get("sections"):
-                outcome.succeed(final)
+                outcome.succeed({**final, **_trial_extras(job.reference_no, dict(used.usage_metadata))})
             else:
                 outcome.fail("; ".join(map(str, result.get("errors") or [])) or "no sections produced", final or None)
         _safe_ack_nack(ch, method, ack=True)
