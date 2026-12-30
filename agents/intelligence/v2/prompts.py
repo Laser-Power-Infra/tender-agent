@@ -58,6 +58,9 @@ Fields to fill (QualificationRequirementOutput):
 - qualification_criteria: the overall qualification or eligibility criteria statement
 - technical_requirements: technical qualification, e.g. similar work experience, completed contracts
 - financial_requirements: financial qualification, e.g. turnover, net worth, working capital
+- requirements: list, one per separate requirement a bidder must meet: requirement (short), exact_words (the tender's own
+  sentence copied letter for letter from one chunk, one unbroken passage under 80 words), deciding_words (1 to 4 short phrases
+  inside exact_words that decide it: quantity, percentage, period, "similar"), source_file and page from the chunk header
 - joint_venture_clauses: joint venture or consortium clauses
 - summary: str, concise summary
 - evidence: {{output, found_document, documentId, pageNo}}

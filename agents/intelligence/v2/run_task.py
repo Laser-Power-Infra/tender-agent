@@ -4,6 +4,7 @@ from langgraph.errors import GraphRecursionError
 
 from agents.intelligence.nodes.run_task import run_task as run_task_v1
 from agents.intelligence.state import DEGRADED_STATUSES, is_done
+from agents.intelligence.subagents.specialized.clauses import check_clauses
 from agents.intelligence.subagents.specialized.schemas import AGENT_OUTPUT_MODELS
 from agents.intelligence.v2.agent import _RECURSION_LIMIT, V2_AGENTS, build_agent
 from agents.intelligence.v2.prompts import AGENT_PROMPTS
@@ -62,6 +63,7 @@ def run_task(state: dict) -> dict:
 
     try:
         result = _finalize(agent, reference_no, messages, OutputModel).model_dump()
+        result = check_clauses(result, "\n---\n".join(str(m.content) for m in messages if getattr(m, "type", "") == "tool"))
     except Exception as e:
         status, error = "failed", f"{type(e).__name__}: {e}"
         result = OutputModel().model_dump()

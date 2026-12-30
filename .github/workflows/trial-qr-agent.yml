@@ -1,0 +1,69 @@
+name: Trial QR agent beside the running one
+# Builds this branch as the image tag "trial" and starts one more intelligence worker from it, in a compose project of its own. The
+# running workers are not pulled, recreated or stopped; both take jobs from the same queue. Starts when .github/trial-qr-agent
+# changes: "start" runs the trial worker, "stop" takes it away again.
+on:
+  push:
+    branches: [claude/project-thread-8sog9b]
+    paths: [.github/trial-qr-agent]
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: tender-agent-server
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: ./Dockerfile
+          push: true
+          cache-from: type=gha
+          tags: ghcr.io/laser-power-infra/tender-agent:trial
+
+  trial:
+    needs: build
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start or stop the trial worker
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          $want = (Get-Content ".github/trial-qr-agent" -TotalCount 1).Trim()
+
+          Push-Location D:/tender-agent
+          $old = @(docker compose ps -q intelligence-agent)
+          Pop-Location
+          if ($old.Count -lt 1) { throw "No intelligence worker is running" }
+          # the trial uses the volume and network of the running worker
+          $env:TRIAL_VOLUME = docker inspect -f '{{range .Mounts}}{{if eq .Destination \"/models\"}}{{.Name}}{{end}}{{end}}' $old[0]
+          $env:TRIAL_NETWORK = docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{end}}' $old[0]
+          if (-not $env:TRIAL_VOLUME -or -not $env:TRIAL_NETWORK) { throw "Volume or network of the running worker not found" }
+
+          $file = "compose.trial.yml"
+          if ($want -eq "stop") {
+            docker compose -p tender-agent-trial -f $file down
+          } elseif ($want -eq "start") {
+            docker compose -p tender-agent-trial -f $file pull -q
+            if ($LASTEXITCODE -ne 0) { throw "pull failed" }
+            docker compose -p tender-agent-trial -f $file up -d
+          } else { throw "Write start or stop in .github/trial-qr-agent" }
+          if ($LASTEXITCODE -ne 0) { throw "docker compose failed" }
+
+          Start-Sleep -Seconds 30
+          docker ps --filter "name=intelligence" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
+          $now = @($old | Where-Object { (docker inspect -f '{{.State.Running}}' $_) -eq "true" }).Count
+          Write-Host ("Old workers still running: {0} of {1}" -f $now, $old.Count)

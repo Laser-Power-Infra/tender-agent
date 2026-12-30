@@ -1,6 +1,7 @@
 import logging
 
 from lib.core.llm import get_llm
+from agents.intelligence.subagents.specialized.clauses import check_clauses
 from agents.intelligence.subagents.specialized.document_agents import STATIC_QUERIES
 from agents.intelligence.subagents.specialized.prompts import SYNTHESIS_PROMPT
 from agents.intelligence.subagents.specialized.schemas import AGENT_OUTPUT_MODELS, SynthesisResult
@@ -13,6 +14,8 @@ logger = logging.getLogger(__name__)
 _HITS_PER_DOC = 2
 _CHARS_PER_HIT = 700
 _MAX_CONTEXT_CHARS = 40000
+# The qualification section quotes the tender's own words, so it needs whole chunks and more of them (chunk_size is 1000)
+_QUOTING = {"qualification_requirement_finder": (5, 1200)}
 
 _NO_CHUNKS = "(no chunks retrieved)"
 
@@ -24,6 +27,7 @@ def _build_context(agent: str, search_results: list[dict]) -> str:
     exactly N objects" achievable — an absent document has no slot to answer "Unclear" in.
     Non-document agents have no checklist, so they group by query instead. Same code path.
     """
+    hits_per_doc, chars_per_hit = _QUOTING.get(agent, (_HITS_PER_DOC, _CHARS_PER_HIT))
     by_key: dict[str, list[str]] = {}
     for result in search_results:
         hit = result.get("hit") or {}
@@ -32,12 +36,12 @@ def _build_context(agent: str, search_results: list[dict]) -> str:
             continue
         key = result.get("document") or result.get("query") or ""
         block = by_key.setdefault(key, [])
-        if len(block) >= _HITS_PER_DOC:
+        if len(block) >= hits_per_doc:
             continue
         payload = hit.get("payload") or {}
         source_file = payload.get("document_name") or payload.get("documentName") or "unknown file"
         page = payload.get("page_no", payload.get("pageNo"))
-        block.append(f"[source_file: {source_file}, page: {page if page is not None else 'unspecified'}]\n{text[:_CHARS_PER_HIT]}")
+        block.append(f"[source_file: {source_file}, page: {page if page is not None else 'unspecified'}]\n{text[:chars_per_hit]}")
 
     checklist = [q["document"] for q in STATIC_QUERIES.get(agent, [])]
     keys = checklist or list(by_key)
@@ -86,7 +90,7 @@ def synthesize(state: SpecializedState) -> dict:
                 ("human", f"reference_no: {reference_no}\ncontext:\n{context}"),
             ]
         )
-        result = out.model_dump() if out else {}
+        result = check_clauses(out.model_dump(), context) if out else {}
         logger.info("synthesize done agent=%s model=%s ref=%s chars=%s", agent, OutputModel.__name__, reference_no, len(context))
         return {"result": result, "status": "success", "error": None}
     except Exception as e:

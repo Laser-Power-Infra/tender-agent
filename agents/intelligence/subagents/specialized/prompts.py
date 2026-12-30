@@ -324,6 +324,8 @@ SYNTHESIS_PROMPT: dict[str, str] = {
         - "qualification_criteria": str — the qualification/eligibility/qualification criteria statement
         - "technical_requirements": str — technical qualification requirements
         - "financial_requirements": str — financial qualification requirements
+        - "requirements": list, one object for each separate requirement a bidder must meet:
+          {requirement:str, exact_words:str, deciding_words:list[str], source_file:str, page:int}
         - "joint_venture_clauses": str — joint venture / consortium clauses
         - "summary": str — concise summary
         - "evidence": {output:str, found_document:str, documentId:str(externalId from metadata), pageNo:int}
@@ -334,6 +336,11 @@ SYNTHESIS_PROMPT: dict[str, str] = {
         empty values — do not guess or reuse typical tender defaults.
         - Never fabricate a turnover figure, experience period, or clause not
         present in the text.
+        - requirements: exact_words is the tender's own sentence copied letter for letter from
+        one search result, one unbroken passage under 80 words, never paraphrased or joined.
+        deciding_words are 1 to 4 short phrases inside it that decide whether a bidder meets
+        it (quantity, percentage, period, "similar"). If no result states it, leave the
+        requirement out.
         - evidence.output is paraphrase under 25 words, never verbatim quote; found_document is source_file, documentId is externalId, pageNo from payload.page_no/pageNo.
         - Structured JSON only, no prose.
 

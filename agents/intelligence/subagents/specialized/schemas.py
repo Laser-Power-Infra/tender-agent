@@ -80,10 +80,20 @@ class EMDAgentOutput(BaseModel):
     evidence: Evidence = Field(default_factory=Evidence, description="grounding evidence")
 
 
+class QualificationClause(BaseModel):
+    """One requirement a bidder must meet, with the tender's own words. Words, file and page are checked in clauses.py."""
+    requirement: str = Field(default="", description="one requirement in short: what must be shown, with its figure and period")
+    exact_words: str = Field(default="", description="the sentence of the tender that sets it, copied letter for letter from one search result; empty if none")
+    deciding_words: list[str] = Field(default_factory=list, description="1 to 4 short phrases inside exact_words that decide it: quantity, percentage, period, 'similar'")
+    source_file: str = Field(default="", description="source_file of that search result")
+    page: int = Field(default=0, description="page of that search result")
+
+
 class QualificationRequirementOutput(BaseModel):
     qualification_criteria: str = Field(default="", description="the qualification/eligibility/qualification criteria statement")
     technical_requirements: str = Field(default="", description="technical qualification requirements")
     financial_requirements: str = Field(default="", description="financial qualification requirements")
+    requirements: list[QualificationClause] = Field(default_factory=list, description="every separate requirement, each with the tender's exact words")
     joint_venture_clauses: str = Field(default="", description="joint venture / consortium clauses")
     summary: str = Field(default="", description="concise summary")
     evidence: Evidence = Field(default_factory=Evidence, description="grounding evidence")

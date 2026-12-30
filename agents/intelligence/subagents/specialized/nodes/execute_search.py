@@ -14,6 +14,8 @@ _SEARCH_CONCURRENCY = 4
 # ponytail: per document, not per section. A section holds up to 25 documents; a global cap of 21
 # silently dropped the lowest-ranked ones while the synthesis prompt demanded a row for every one.
 _HITS_PER_DOC = 2
+# the qualification section quotes the tender, so it sees all that the reranker keeps (3 queries only)
+_HITS_BY_AGENT = {"qualification_requirement_finder": 5}
 
 # runaway guard only — 25 documents x 2 hits is the real ceiling
 _MAX_RESULTS = 120
@@ -65,6 +67,7 @@ def execute_search(state: SpecializedState) -> dict:
         return_exceptions=True,  # one bad query must not lose the other results
     )
 
+    agent = (state.get("agent") or (state.get("task") or {}).get("agent") or "").strip()
     results: list[dict] = []
     sources: list[dict] = []
     # ponytail: the search subgraph's status and error used to be written and never read, so a dead
@@ -88,7 +91,7 @@ def execute_search(state: SpecializedState) -> dict:
         # on rerank_score > 0 here dropped the entire qdrant fallback path — those items have no
         # rerank_score, defaulted to 0, and every document silently lost half its hits.
         # rerank owns relevance, this owns per-document capping.
-        top = (out.get("valid") or [])[:_HITS_PER_DOC]
+        top = (out.get("valid") or [])[:_HITS_BY_AGENT.get(agent, _HITS_PER_DOC)]
         for v in top:
             source_file, page = _provenance(v)
             results.append({"document": document, "query": query, "keywords": payload["keywords"], "hit": v})

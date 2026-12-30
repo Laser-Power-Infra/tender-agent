@@ -1,0 +1,26 @@
+# The trial worker of .github/workflows/trial-qr-agent.yml, beside the workers of compose.yml.
+services:
+  trial-intelligence-agent:
+    image: ghcr.io/laser-power-infra/tender-agent:trial
+    command: python -m worker.intelligence_worker
+    restart: unless-stopped
+    env_file:
+      - D:/tender-agent/.env.production
+    volumes:
+      - model-cache:/models
+    networks:
+      - infra
+    deploy:
+      resources:
+        limits:
+          memory: 3g
+
+volumes:
+  model-cache:
+    external: true
+    name: ${TRIAL_VOLUME}
+
+networks:
+  infra:
+    external: true
+    name: ${TRIAL_NETWORK}
