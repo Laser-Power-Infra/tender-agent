@@ -35,6 +35,9 @@ _EXTRA = {
   manufacturer's or OEM's are two entries), each past supply or experience condition with its quantity or percentage and its period,
   each certificate, licence, test report or document that must be shown. Keep "in any one year" and "in each year" apart: they are
   different requirements. Say in requirement the figure, the period and who it applies to.
+- Leave out what is no test of the bidder: EMD, performance guarantee, delivery, payment, price, reverse auction, purchase
+  preference, how to upload or who evaluates. Relaxations, explanations and definitions belong to the requirement they concern,
+  not in an entry of their own. State the same requirement once, from its most complete sentence.
 - exact_words is copied letter for letter, spelling mistakes included. For a table row copy the label and its value.
 """,
     "technical_terms": "- items: one entry for every schedule or BOQ line. Take the size from its own description; if no size is stated, say so.\n",

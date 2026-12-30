@@ -31,5 +31,5 @@ for agent in ("qualification_requirement_finder", "emd_agent", "technical_terms"
     res = out["agent_results"][agent]["result"]
     rows = res.get("requirements") or res.get("items") or []
     print(agent, "| filled fields", sum(1 for v in res.values() if v), "of", len(res), "| rows", len(rows),
-          "| rows with exact words", sum(1 for x in rows if x.get("exact_words")),
+          "| kept with a page", sum(1 for x in rows if x.get("page")), "| rows with exact words", sum(1 for x in rows if x.get("exact_words")),
           "| schedules in EMD", len(re.findall(r"schedule", res.get("emdAmount", ""), re.I)), "| total in EMD", "total" in res.get("emdAmount", "").lower())
