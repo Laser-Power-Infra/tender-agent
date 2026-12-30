@@ -32,6 +32,8 @@ jobs:
           $reporters = @(docker compose ps -q intelligence-agent).Count
           Write-Host ("Before: ingestion {0}, intelligence {1}, free memory {2:N0} MB" -f $readers, $reporters, $free)
 
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Host ("Windows memory: {0:N0} MB in all, {1:N0} MB free" -f ($os.TotalVisibleMemorySize / 1024), ($os.FreePhysicalMemory / 1024))
           $ids = @(docker compose ps -q ingestion-agent) + @(docker compose ps -q intelligence-agent) + @(docker compose ps -q relevance-agent)
           docker stats --no-stream --format "{{.Name}}  {{.MemUsage}}" $ids
 
