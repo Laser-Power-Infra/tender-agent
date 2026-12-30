@@ -3,6 +3,9 @@ on:
   push:
     branches:
       - main  # Change to 'master' if your default branch is master
+    # a change of the workflows alone builds nothing new, so it must not restart the workers
+    paths-ignore:
+      - .github/workflows/**
 
 permissions:
   contents: read
@@ -77,7 +80,10 @@ jobs:
           docker compose pull ingestion-agent intelligence-agent api
 
           # docker compose up -d --scale intelligence-agent=1 intelligence-agent
-          docker compose up -d --remove-orphans --scale relevance-agent=6 ingestion-agent intelligence-agent relevance-agent api langfuse-web langfuse-worker
+          # as many readers as are running now (scale-readers.yml adds them by free memory), never fewer than one
+          $readers = [Math]::Max(1, @(docker compose ps -q ingestion-agent).Count)
+          $reporters = [Math]::Max(1, @(docker compose ps -q intelligence-agent).Count)
+          docker compose up -d --remove-orphans --scale relevance-agent=6 --scale ingestion-agent=$readers --scale intelligence-agent=$reporters ingestion-agent intelligence-agent relevance-agent api langfuse-web langfuse-worker
 
           # Cleanup old ingestion-agent images
           $repo = "ghcr.io/laser-power-infra/tender-agent"

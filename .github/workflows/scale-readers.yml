@@ -1,0 +1,45 @@
+name: Add document readers
+# Starts more ingestion and intelligence workers beside the running ones. Nothing is pulled, recreated or stopped (--no-recreate), so no
+# job is interrupted. deploy.yml keeps the numbers it finds running.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/scale-readers.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tender-agent-server
+
+jobs:
+  scale:
+    runs-on: self-hosted
+    steps:
+      - name: Add workers that the memory allows
+        shell: powershell
+        working-directory: D:/tender-agent
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          # Free memory of the machine Docker runs in (MB), read inside a container that already runs
+          $one = docker compose ps -q ingestion-agent | Select-Object -First 1
+          if (-not $one) { throw "No ingestion worker is running" }
+          $line = docker exec $one grep MemAvailable /proc/meminfo
+          $free = [int](($line -replace '[^0-9]', '')) / 1024
+          $readers = @(docker compose ps -q ingestion-agent).Count
+          $reporters = @(docker compose ps -q intelligence-agent).Count
+          Write-Host ("Before: ingestion {0}, intelligence {1}, free memory {2:N0} MB" -f $readers, $reporters, $free)
+
+          # A reader may use 6 GB (its limit in compose.yml), a report writer about 2 GB. Kept free: 4 GB for the rest of the
+          # server and 6 GB for the running reader, which may be idle now
+          $room = $free - 4096 - 6144
+          while ($reporters -lt 3 -and $room -ge 2048) { $reporters++; $room -= 2048 }
+          while ($readers -lt 3 -and $room -ge 6144) { $readers++; $room -= 6144 }
+
+          docker compose up -d --no-recreate --no-deps --scale ingestion-agent=$readers --scale intelligence-agent=$reporters ingestion-agent intelligence-agent
+          if ($LASTEXITCODE -ne 0) { throw "docker compose failed" }
+
+          Start-Sleep -Seconds 20
+          docker compose ps --format "table {{.Service}}\t{{.State}}\t{{.RunningFor}}" ingestion-agent intelligence-agent relevance-agent
