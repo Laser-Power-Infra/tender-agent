@@ -4,6 +4,7 @@ Search showed a GeM bid's section only some of its pages, so a figure in a table
 went missing. A longer tender keeps the search.
 """
 import logging
+import re
 
 from agents.intelligence.subagents.specialized.clauses import check_clauses
 from agents.intelligence.subagents.specialized.schemas import AGENT_OUTPUT_MODELS
@@ -41,6 +42,12 @@ _EXTRA = {
 }
 
 
+def compact(text: str) -> str:
+    """The page without the padding of its tables: docling fills every cell with spaces to the widest one, many times the text itself."""
+    text = re.sub(r"[ \t\u00a0]{2,}", " ", text)
+    return re.sub(r"\n{3,}", "\n\n", re.sub(r"-{4,}", "---", text)).strip()
+
+
 def pages_of(reference_no: str) -> list[tuple[str, int, str]]:
     """(file, page, markdown) of the tender's documents as last read; a file read twice counts once."""
     from sqlmodel import Session, select
@@ -55,7 +62,7 @@ def pages_of(reference_no: str) -> list[tuple[str, int, str]]:
         rows = session.exec(
             select(DocumentPage).where(DocumentPage.document_id.in_(list(names))).order_by(DocumentPage.document_id, DocumentPage.page_no)
         ).all()
-        return [(names[r.document_id], r.page_no, r.markdown or r.text) for r in rows if (r.markdown or r.text or "").strip()]
+        return [(names[r.document_id], r.page_no, compact(r.markdown or r.text)) for r in rows if (r.markdown or r.text or "").strip()]
 
 
 def read_in_full(state: dict) -> dict | None:

@@ -81,3 +81,9 @@ def test_a_short_tender_is_read_in_full(monkeypatch):
     for pages in ([], [("a.pdf", 1, "x" * (r.MAX_CHARS + 1))]):
         monkeypatch.setattr(r, "pages_of", lambda ref, p=pages: p)
         assert r.read_in_full({"reference_no": "T/1", "agent": AGENT, "task": {}}) is None
+
+
+def test_table_padding_does_not_count():
+    from agents.intelligence.nodes.read_in_full import compact
+
+    assert compact("| EMD" + " " * 900 + "| 5 lakh |\n|" + "-" * 900 + "|---|\n\n\n\nend") == "| EMD | 5 lakh |\n|---|---|\n\nend"

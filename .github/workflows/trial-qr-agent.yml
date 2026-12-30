@@ -66,4 +66,5 @@ jobs:
           Start-Sleep -Seconds 30
           docker ps --filter "name=intelligence" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
           $now = @($old | Where-Object { (docker inspect -f '{{.State.Running}}' $_) -eq "true" }).Count
+          if ($want -eq "start") { docker compose -p tender-agent-trial -f $file exec -T trial-intelligence-agent python -m scripts.trial_check }
           Write-Host ("Old workers still running: {0} of {1}" -f $now, $old.Count)
