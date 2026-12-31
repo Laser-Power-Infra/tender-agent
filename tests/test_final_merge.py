@@ -2,6 +2,7 @@
 
 Run: uv run python test_final_merge.py
 """
+from agents.intelligence.subagents.specialized.schemas import BasicDetailsOutput  # noqa: E402
 from agents.intelligence.nodes.synthesize_final_result import synthesize_final_result
 
 
@@ -23,19 +24,18 @@ def _merge(agent_results, ref="NIT/2024/0142"):
 def test_basic_details_keeps_its_own_fields():
     # the regression this whole node was rewritten for: the llm used to rename these
     result = {
-        "title": "Supply of laser units",
-        "reference_no": "NIT/2024/0142",
         "organization": "WBSEDCL",
-        "eligibility": ["3 years turnover"],
-        "important_dates": ["bid close 2024-04-01"],
+        "date_of_submission": "2024-04-01",
+        "exemptions": ["MSE"],
         "summary": "supply tender",
         "evidence": {"output": "clause 4.1", "found_document": "nit.pdf", "documentId": "d1", "pageNo": 7},
     }
     out = _merge({"basic_details": _envelope("basic_details", result)})
     section = out["sections"]["basic_details"]
-    assert set(section) == set(result), section
-    assert section["title"] == "Supply of laser units", section
-    assert section["eligibility"] == ["3 years turnover"], section
+    assert set(section) == set(BasicDetailsOutput.model_fields), section
+    assert section["organization"] == "WBSEDCL", section
+    assert section["date_of_submission"] == "2024-04-01", section
+    assert section["exemptions"] == ["MSE"], section
     assert section["evidence"]["pageNo"] == 7, section
 
 

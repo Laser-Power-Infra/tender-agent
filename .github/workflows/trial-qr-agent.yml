@@ -1,7 +1,8 @@
 name: Trial QR agent beside the running one
 # Builds this branch as the image tag "trial" and starts one more intelligence worker from it, in a compose project of its own. The
 # running workers are not pulled, recreated or stopped, and the trial listens on a queue of its own. Starts when .github/trial-qr-agent
-# changes: "start" runs the trial worker, "stop" takes it away again.
+# changes: "start" runs the trial worker, "stop" takes it away again, "replace" puts this image in the place of the running worker once that
+# is idle, then takes the trial away. Before "replace", the code must be in main, or the next deploy brings the old one back.
 on:
   push:
     branches: [claude/project-thread-8sog9b]
@@ -32,6 +33,13 @@ jobs:
           push: true
           cache-from: type=gha
           tags: ghcr.io/laser-power-infra/tender-agent:trial
+      - name: On "replace" the image becomes the latest one
+        run: |
+          if [ "$(head -1 .github/trial-qr-agent | tr -d '[:space:]')" = replace ]; then
+            git fetch -q --depth=1 origin main
+            git diff --quiet FETCH_HEAD HEAD -- . ':!.github' || { echo "main does not have this code"; exit 1; }
+            docker buildx imagetools create -t ghcr.io/laser-power-infra/tender-agent:latest ghcr.io/laser-power-infra/tender-agent:trial
+          fi
 
   trial:
     needs: build
@@ -60,11 +68,57 @@ jobs:
             docker compose -p tender-agent-trial -f $file pull -q
             if ($LASTEXITCODE -ne 0) { throw "pull failed" }
             docker compose -p tender-agent-trial -f $file up -d
-          } else { throw "Write start or stop in .github/trial-qr-agent" }
+          } elseif ($want -eq "replace") {
+            $repo = "ghcr.io/laser-power-infra/tender-agent"
+            $others = @(docker ps -q --filter "label=com.docker.compose.project" | Where-Object {
+              $old -notcontains (docker inspect -f '{{.Id}}' $_) -and (docker inspect -f '{{index .Config.Labels \"com.docker.compose.project\"}}' $_) -ne "tender-agent-trial" })
+            # idle: every job the worker received has also ended in its log
+            $idle = $false
+            for ($i = 0; $i -lt 60 -and -not $idle; $i++) {
+              $idle = $true
+              foreach ($c in $old) {
+                $log = @(cmd /c "docker logs --tail 3000 $c 2>&1")
+                $got = -1; $done = -1
+                for ($n = 0; $n -lt $log.Count; $n++) {
+                  if ($log[$n] -match "Received raw body=") { $got = $n }
+                  if ($log[$n] -match "Intelligence done ref=|Validation failed body=|Failed to process job body=") { $done = $n }
+                }
+                if ($got -gt $done) { $idle = $false }
+              }
+              if (-not $idle) { Start-Sleep -Seconds 15 }
+            }
+            if (-not $idle) { throw "The running worker is still busy, nothing was changed" }
+            Start-Sleep -Seconds 20  # its last answer reaches the app
+
+            docker tag (docker inspect -f '{{.Image}}' $old[0]) "${repo}:before-replace"
+            docker pull -q "${repo}:latest"
+            if ($LASTEXITCODE -ne 0) { throw "pull failed" }
+            Push-Location D:/tender-agent
+            docker compose up -d --no-deps --pull never intelligence-agent
+            $ok = $LASTEXITCODE -eq 0
+            Start-Sleep -Seconds 45
+            $new = @(docker compose ps -q intelligence-agent)
+            if ($ok -and $new.Count) { $ok = [bool](@(cmd /c "docker logs $($new[0]) 2>&1") -match "Waititing for jobs on: agent:intelligence") } else { $ok = $false }
+            if ($ok) {
+              docker compose exec -T intelligence-agent python -m scripts.trial_check
+              $ok = $LASTEXITCODE -eq 0
+            }
+            if (-not $ok) {
+              docker tag "${repo}:before-replace" "${repo}:latest"
+              docker compose up -d --no-deps --pull never intelligence-agent
+              Pop-Location
+              throw "The new worker did not start, the old one is back"
+            }
+            Pop-Location
+            docker compose -p tender-agent-trial -f $file down
+            $kept = @($others | Where-Object { (docker inspect -f '{{.State.Running}}' $_) -eq "true" }).Count
+            Write-Host ("Replaced. Other containers still the same and running: {0} of {1}" -f $kept, $others.Count)
+          } else { throw "Write start, stop or replace in .github/trial-qr-agent" }
           if ($LASTEXITCODE -ne 0) { throw "docker compose failed" }
 
           Start-Sleep -Seconds 30
           docker ps --filter "name=intelligence" --format "table {{.Names}}\t{{.Image}}\t{{.Status}}"
           $now = @($old | Where-Object { (docker inspect -f '{{.State.Running}}' $_) -eq "true" }).Count
           if ($want -eq "start") { docker compose -p tender-agent-trial -f $file exec -T trial-intelligence-agent python -m scripts.trial_check }
-          Write-Host ("Old workers still running: {0} of {1}" -f $now, $old.Count)
+          if ($want -ne "replace") { Write-Host ("Old workers still running: {0} of {1}" -f $now, $old.Count) }
+          exit 0

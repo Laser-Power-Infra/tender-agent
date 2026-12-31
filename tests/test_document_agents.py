@@ -1,4 +1,4 @@
-"""Self-check for the 52 document-section agents.
+"""Self-check for the 30 document-section agents.
 
 Run: python test_document_agents.py
 Stubs pydantic/langchain so it needs no installed deps.
@@ -55,11 +55,11 @@ from agents.intelligence.subagents.specialized.schemas import (  # noqa: E402
 
 
 def test_one_agent_per_inner_section():
-    assert len(DOCUMENT_AGENTS) == 52, len(DOCUMENT_AGENTS)
+    assert len(DOCUMENT_AGENTS) == 30, len(DOCUMENT_AGENTS)
     per_bucket = {b: sum(1 for a in DOCUMENT_AGENTS if a.startswith(b + ".")) for b in TENDER_DOCUMENTS}
-    assert per_bucket == {"gem_only": 5, "non_gem_only": 8, "common": 39}, per_bucket
+    assert per_bucket == {"gem_only": 5, "non_gem_only": 6, "common": 19}, per_bucket
     assert all("." in a for a in DOCUMENT_AGENTS), "the dot is what keeps these disjoint from hand-written names"
-    assert "common.gst" in DOCUMENT_AGENTS
+    assert "common.company_registration" in DOCUMENT_AGENTS
 
 
 def test_no_collision_with_the_hand_written_agents():
@@ -78,8 +78,8 @@ def test_every_agent_is_fully_registered():
             assert agent in AGENT_PROMPTS, f"{agent} missing query prompt"
 
 
-def test_707_pairs_with_unique_join_keys():
-    assert sum(len(v) for v in SECTION_QUERIES.values()) == 707
+def test_201_pairs_with_unique_join_keys():
+    assert sum(len(v) for v in SECTION_QUERIES.values()) == 201
     for agent, pairs in SECTION_QUERIES.items():
         docs = [p["document"] for p in pairs]
         assert len(set(docs)) == len(docs), f"{agent} has a duplicate join key"
@@ -148,27 +148,27 @@ def test_keyword_derivation():
 
 
 def test_routing_is_bucket_plus_common():
-    assert len(agents_for_tender_type("gem")) == 44
-    assert len(agents_for_tender_type("non_gem")) == 47
+    assert len(agents_for_tender_type("gem")) == 24
+    assert len(agents_for_tender_type("non_gem")) == 25
     for unknown in ("", None, "garbage", "GEM_ONLY_BUT_TYPOED"):
         routed = agents_for_tender_type(unknown)
-        assert len(routed) == 39, unknown
+        assert len(routed) == 19, unknown
         assert all(a.startswith("common.") for a in routed), unknown
     # case and spacing absorbed
-    assert len(agents_for_tender_type("  GeM ")) == 44
+    assert len(agents_for_tender_type("  GeM ")) == 24
 
 
 def test_checklist_is_deterministic_without_an_llm():
-    # GEM vs NON_GEM only: GEM→gem+common+3, else→non_gem+common+3
+    # GEM vs NON_GEM only: both get the four analytical agents and the two for bid and technical terms
     out = create_checklist({"reference_no": "T123", "tender_type": "GEM", "parsed_request": {}})
     checklist = out["checklist"]
-    assert len(checklist) == 6, len(checklist)
+    assert len(checklist) == 8, len(checklist)
     assert all(t["status"] == "pending" for t in checklist)
-    assert {t["agent"] for t in checklist} == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "gem_document_agent", "common_document_agent"}
+    assert {t["agent"] for t in checklist} == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "bid_terms", "technical_terms", "gem_document_agent", "common_document_agent"}
     ids = [t["task_id"] for t in checklist]
     assert len(set(ids)) == len(ids), "task_id must be unique — run_task keys agent_results by it"
-    assert {t["agent"] for t in create_checklist({"reference_no": "T", "tender_type": "NON_GEM"})["checklist"]} == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "non_gem_document_agent", "common_document_agent"}
-    assert len(create_checklist({"reference_no": "T", "tender_type": "gem"})["checklist"]) == 6
+    assert {t["agent"] for t in create_checklist({"reference_no": "T", "tender_type": "NON_GEM"})["checklist"]} == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "bid_terms", "technical_terms", "non_gem_document_agent", "common_document_agent"}
+    assert len(create_checklist({"reference_no": "T", "tender_type": "gem"})["checklist"]) == 8
 
 
 def test_unknown_tender_type_runs_common_only():
@@ -176,7 +176,7 @@ def test_unknown_tender_type_runs_common_only():
     # non-GeM would ask the tender 76 non-GeM-only document questions on no evidence.
     for unknown in ("", "   ", "garbage", None):
         agents = {t["agent"] for t in create_checklist({"reference_no": "T", "tender_type": unknown})["checklist"]}
-        assert agents == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "common_document_agent"}, unknown
+        assert agents == {"reverse_auction", "basic_details", "emd_agent", "qualification_requirement_finder", "bid_terms", "technical_terms", "common_document_agent"}, unknown
         assert "non_gem_document_agent" not in agents, unknown
         assert "gem_document_agent" not in agents, unknown
 
@@ -185,7 +185,7 @@ if __name__ == "__main__":
     test_one_agent_per_inner_section()
     test_no_collision_with_the_hand_written_agents()
     test_every_agent_is_fully_registered()
-    test_707_pairs_with_unique_join_keys()
+    test_201_pairs_with_unique_join_keys()
     test_prompt_matches_the_checklist()
     test_prompt_has_no_format_placeholders()
     test_document_prompts_carry_their_bucket()
